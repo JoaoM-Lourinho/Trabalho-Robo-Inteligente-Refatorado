@@ -4,195 +4,95 @@ import ambiente.*;
 import excecoes.*;
 import io.*;
 import java.util.ArrayList;
-import java.util.Iterator;
 import obstaculos.*;
-import robos.*; // Importante para remover as bombas
+import robos.*;
+import principal.SetupUtils;
 
-public class SimulacaoComObstaculo {
-    private final Robo roboNormal;
-    private final Robo roboInteligente;
-    private AreaDeJogo area;
-    private final ArrayList<Obstaculo> obstaculos;
+public class SimulacaoComObstaculo extends Simulacao { 
+    private final RoboNormal roboNormal;
+    private final RoboInteligente roboInteligente;
     private final ConsoleReceptor receptor;
-    private final ConsoleVisualizador visualizador;
+    private final ConsoleVisualizador visualizador; 
 
-    public SimulacaoComObstaculo(Robo r1, Robo r2, ConsoleReceptor rec, ConsoleVisualizador vis) {
+    public SimulacaoComObstaculo(RoboNormal r1, RoboInteligente r2, ConsoleReceptor rec, ConsoleVisualizador vis) {
+        super(vis, r1, r2); 
         this.roboNormal = r1;
         this.roboInteligente = r2;
         this.receptor = rec;
         this.visualizador = vis;
-        this.obstaculos = new ArrayList<>(); // A lista começa vazia
-        this.area = null; // A área ainda não foi definida
     }
 
-    /*  Método público para configurar o ambiente do jogo (Obstáculos e Alimento).
-        Retorna true se o setup foi OK, ou false se o usuário deu coordenada inválida para o alimento.*/
-
-    public boolean prepararSimulacao() {
-            
-            visualizador.determinarPosicaoXDoAlimento();
-            int xAlimento = receptor.determinarPosicaoX(); 
-        
-            visualizador.determinarPosicaoYDoAlimento();
-            int yAlimento = receptor.determinarPosicaoY(); 
-
-            try {
-                if (xAlimento == 0 && yAlimento == 0) {
-                    throw new PosicaoOcupadaException("a posição inicial do robô (0,0)");
-                }
-
-
-                this.area = new AreaDeJogo(xAlimento, yAlimento);
-            
-            } catch (CoordenadaInvalidaException e) {
-                ConsoleVisualizador.imprimirErroCoordenadaInvalida(e);
-                return false;
-
-            } catch (PosicaoOcupadaException e) {
-                ConsoleVisualizador.imprimirErroPosicaoOcupada(e);
-                return false; // Falha (comida no 0,0)
-            }
-            
-            visualizador.imprimirEscolherObstaculos();
-            int numObstaculos = receptor.determinarNumeroObstaculos();
-            
-            prepararObstaculos(numObstaculos);
-
-            return true; 
+    @Override
+    public AreaDeJogo configurarAreaDeJogo() { 
+        AreaDeJogo areaComAlimento = SetupUtils.configurarAreaDeJogo(receptor, visualizador);
+        if (areaComAlimento == null) {
+        return null;
         }
 
+        ConfiguradorDeObstaculos configurador = new ConfiguradorDeObstaculos(visualizador, receptor);
+        ArrayList<Obstaculo> obstaculos = configurador.configurar(areaComAlimento.getAlimento());
 
-    private void prepararObstaculos(int numObstaculos) {
-        for (int i = 0; i < numObstaculos; i++) {
-            try {
-                ConsoleVisualizador.ImprimirBombaOuRocha(i + 1);
-                String tipo = receptor.receberTipoObstaculo();
-
-                visualizador.ImprimirPosicaoObstaculo("x");
-                int x = receptor.determinarPosicaoX();
-
-                visualizador.ImprimirPosicaoObstaculo("y");
-                int y = receptor.determinarPosicaoY();
-
-                if (x < 0 || x >= AreaDeJogo.getTAMANHO_AREA() || y < 0 || y >= AreaDeJogo.getTAMANHO_AREA()) {
-                    throw new CoordenadaInvalidaException(x, y);
-                }
-
-                if (x == area.getxAlimento() && y == area.getyAlimento()) {
-                throw new PosicaoOcupadaException("o alimento");
-                }
-                if (x == 0 && y == 0) {
-                    throw new PosicaoOcupadaException("a posição inicial (0,0)");
-                }
-                for (Obstaculo obsExistente : this.obstaculos) {
-                    if (obsExistente.getX() == x && obsExistente.getY() == y) {
-                        throw new PosicaoOcupadaException("outro obstáculo");
-                    }
-                }
-
-                if (tipo.equalsIgnoreCase("B")) {
-                    this.obstaculos.add(new Bomba(x, y));
-                    visualizador.ImprimirBombaAdicionada(x, y);
-                } else if (tipo.equalsIgnoreCase("R")) {
-                    this.obstaculos.add(new Rocha(x, y));
-                    visualizador.ImprimirRochaAdicionada(x, y);
-                } else {
-                    visualizador.ImprimirTipoOBstaculoInvalido();
-                    i--;
-                }
-
-            } catch (CoordenadaInvalidaException e) {
-                ConsoleVisualizador.imprimirErroCoordenadaInvalida(e);
-                visualizador.imprimirCoordenadaInvalidaObj(i);
-                i--; // Repete a iteração
-            }
-
-             catch (PosicaoOcupadaException e) {
-            ConsoleVisualizador.imprimirErroPosicaoOcupada(e);
-            visualizador.imprimirCoordenadaInvalidaObj(i);
-            i--;
-            }
-        }
+        AreaDeJogo areaFinal = new AreaDeJogo(areaComAlimento.getAlimento(), obstaculos);
+        super.setArea(areaFinal);
+        return areaFinal;
     }
 
-
+    @Override
     public void iniciarSimulacao() {
-        visualizador.boasVindas();
+        visualizador.imprimirPosicao(roboNormal.getX(), roboNormal.getY(), roboNormal.getCor());
+        visualizador.imprimirPosicao(roboInteligente.getX(), roboInteligente.getY(), roboInteligente.getCor());
 
-        visualizador.imprimirMatriz(roboNormal, roboInteligente, area, obstaculos);
+        visualizador.imprimirConjuntoCaracteres();
 
-        // Loop principal
-        while ((!roboNormal.isAchouAlimento() && !roboInteligente.isAchouAlimento()) && 
-               (!roboNormal.isExplodido() || !roboInteligente.isExplodido())) {
+    while (true) {
 
-            processarTurno(roboNormal);
-            processarTurno(roboInteligente);
+        processarTurno(roboNormal);
 
+        processarTurno(roboInteligente);
 
-            visualizador.imprimirMatriz(roboNormal, roboInteligente, area, obstaculos);
-
-            try { Thread.sleep(1500); } catch (InterruptedException e) { }
-
-            // Condição de parada caso os dois explodam
-            if (roboNormal.isExplodido() && roboInteligente.isExplodido()) {
-                visualizador.imprimirAmbosExplodiram();
-                break;
-            }
+        visualizador.imprimirMatriz(roboNormal, roboInteligente, super.area, super.area.getObstaculos());
+    
+        if (roboNormal.isAchouAlimento() || roboInteligente.isAchouAlimento()) {
+            break;
         }
 
-        visualizador.imprimirFimDeSimulacao();
-        visualizador.imprimirJogadasValidas(roboNormal.getCor(), roboNormal.getJogadasValidas());
-        visualizador.imprimirJogadasInvalidas(roboNormal.getCor(), roboNormal.getJogadasInvalidas());
-        visualizador.imprimirJogadasValidas(roboInteligente.getCor(), roboInteligente.getJogadasValidas());
-        visualizador.imprimirJogadasInvalidas(roboInteligente.getCor(), roboInteligente.getJogadasInvalidas());
+        if (roboNormal.isExplodido() && roboInteligente.isExplodido()) {
+            visualizador.imprimirEncerrarSemAlimento();
+            break;
+        } 
+
+        try { Thread.sleep(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
+    super.imprimirResumo();
+    }
 
     private void processarTurno(Robo robo) {
-        // Se o robô já explodiu ou já achou a comida, ele não joga.
-        if (robo.isExplodido() || robo.isAchouAlimento()) {
+        if (robo.isAchouAlimento() || robo.isExplodido()) {
             return;
         }
 
         try {
-            if (robo instanceof RoboNormal) {
-                ((RoboNormal) robo).moverAleatorio();
-            } else if (robo instanceof RoboInteligente) {
-                ((RoboInteligente) robo).moverAleatorio(); // (Lembrando que este não lança exceção)
-            }
+            robo.moverAleatorio(); 
         } catch (MovimentoInvalidoException e) {
             visualizador.imprimirMovimentoInvalido(robo.getCor(), e.getMessage());
         }
 
-        // Só checa colisão se o robô não explodiu *neste turno* (caso de moverAleatorio do Normal)
-        if (!robo.isExplodido()) {
-            verificarColisao(robo);
-        }
+        Obstaculo obstaculoEncontrado = super.area.getObstaculoNaPosicao(robo.getX(), robo.getY());
 
-        // Só checa alimento se não explodiu após checar colisão
-        if (!robo.isExplodido() && robo.verificarEcontroAlimento(area)) {
-            visualizador.imprimirAchouAlimento(robo.getCor());
-        }
-    }
+        if (obstaculoEncontrado != null) {
 
-    private void verificarColisao(Robo robo) {
-        Iterator<Obstaculo> iter = this.obstaculos.iterator();
+            obstaculoEncontrado.bater(robo);
+ 
+            visualizador.imprimirBateuEmObstaculo(robo.getCor(), obstaculoEncontrado.getId());
 
-        while (iter.hasNext()) {
-            Obstaculo obs = iter.next();
-
-            if (robo.getX() == obs.getX() && robo.getY() == obs.getY()) {
-                // COLISÃO!
-                obs.bater(robo); // Polimorfismo: chama bater() da Bomba ou Rocha
-
-                if (obs instanceof Bomba && robo.isExplodido()) {
-                    iter.remove(); // Remove a bomba do jogo
-                    visualizador.imprimirExplodiu(robo.getCor());
-                } else if (obs instanceof Rocha) {
-                    visualizador.imprimirBateuRocha(robo.getCor());
-                }
-                break; // Só pode colidir com 1 obstáculo por turno
+            if (obstaculoEncontrado.deveSerRemovido()) {
+                super.area.removerObstaculo(obstaculoEncontrado); 
             }
+        }
+
+        if (robo.verificarEcontroAlimento(super.area)) {
+            visualizador.imprimirAchouAlimento(robo.getCor());
         }
     }
 }

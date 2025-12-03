@@ -1,38 +1,27 @@
 package principal;
 
 import ambiente.AreaDeJogo;
-import excecoes.*;
 import io.*;
 import robos.*;
 import simulacoes.SimulacaoBasica;
 
 public class Main1 {
     public static void main(String[] args) {
-        AreaDeJogo area = null;
         ConsoleReceptor receptor = new ConsoleReceptor();
         ConsoleVisualizador visualizador = new ConsoleVisualizador();
-        RoboNormal robo = new RoboNormal("azul", visualizador);
         visualizador.boasVindas();
         
-        try {
-            visualizador.determinarPosicaoXDoAlimento();
-            int xAlimento = receptor.determinarPosicaoX();
+        RoboNormal robo = new RoboNormal("azul", visualizador);
         
-            visualizador.determinarPosicaoYDoAlimento();
-            int yAlimento = receptor.determinarPosicaoY();
+        SimulacaoBasica simulador = new SimulacaoBasica(robo, receptor, visualizador);
+        AreaDeJogo area = simulador.configurarAreaDeJogo();
 
-            area = new AreaDeJogo(xAlimento, yAlimento);
-        
-        } catch (CoordenadaInvalidaException e) {
-            ConsoleVisualizador.imprimirErroCoordenadaInvalida(e);
-        }
 
         if (area == null) {
             visualizador.encerrarProgramaSemFruta();
             return;
         }
 
-        SimulacaoBasica simulador = new SimulacaoBasica(robo, area, receptor, visualizador);
         simulador.iniciarSimulacao();
     }
 }
